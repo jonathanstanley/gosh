@@ -9,14 +9,6 @@ DRY_RUN=0
 ###############################################################################
 # Helpers used by the editable plan below                                     #
 ###############################################################################
-BREWFILE=""
-cask()    { BREWFILE+="cask \"$1\""$'\n'; }
-mas_app() { BREWFILE+="mas \"$1\", id: $2"$'\n'; }
-
-install_homebrew() {
-	which -s brew || /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-}
-
 set_gravatar_picture() {
 	[ -z "$EMAIL" ] && return
 	local hash pic="/Library/User Pictures/user_picture.png"
@@ -57,17 +49,20 @@ EMAIL=""
 # HOMEBREW & APPS
 # ==============================================================================
 
-install_homebrew
+# Install Homebrew (if not already installed)
+which -s brew || /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
 
-cask "affinity"
-cask "brave-browser"
-cask "google-chrome"
-cask "grok-bot"
-cask "t3-code"
-cask "tailscale-app"
-cask "visual-studio-code"
-cask "vlc"
-mas_app "Amazon Prime Video" 545519333
+brew install --cask affinity
+brew install --cask brave-browser
+brew install --cask google-chrome
+brew install --cask grok-bot
+brew install --cask t3-code
+brew install --cask tailscale-app
+brew install --cask visual-studio-code
+brew install --cask vlc
+
+brew install mas
+mas install 545519333  # Amazon Prime Video
 
 
 # ==============================================================================
@@ -290,8 +285,3 @@ osascript -e 'tell application "System Preferences" to quit' 2>/dev/null
 
 # shellcheck disable=SC1090
 source "$PLAN"
-
-if [ -n "$BREWFILE" ]; then
-	install_homebrew
-	printf '%s' "$BREWFILE" | brew bundle --file=-
-fi
