@@ -27,9 +27,14 @@ set_lostfound_notice() {
 ###############################################################################
 # Editable Plan (opens in TextEdit / $EDITOR before running)                  #
 ###############################################################################
-PLAN=$(mktemp /tmp/gosh.XXXXXX.sh)
+PLAN="$HOME/gosh-plan.sh"
+PREEXISTING=0
 
-cat <<'EOF' > "$PLAN"
+if [ -f "$PLAN" ]; then
+	PREEXISTING=1
+	echo "Reopening existing saved plan: $PLAN"
+else
+	cat <<'EOF' > "$PLAN"
 # Gosh — macOS Setup Plan
 # Everything below will run on your Mac once you confirm in Terminal.
 # Edit, add, comment out (#), or delete anything, then Save (Cmd+S) and close.
@@ -245,6 +250,7 @@ defaults write com.apple.screencapture location -string "${HOME}/Desktop"
 defaults write com.apple.screencapture type -string "png"
 defaults write com.apple.screencapture disable-shadow -bool true
 EOF
+fi
 
 ###############################################################################
 # Open for Review, Confirm & Run                                              #
@@ -252,7 +258,7 @@ EOF
 if [ -n "$EDITOR" ]; then
 	$EDITOR "$PLAN" </dev/tty >/dev/tty
 else
-	open -e "$PLAN"
+	open -a TextEdit "$PLAN"
 	echo "Opened your macOS setup plan in TextEdit."
 	echo "Review or edit the commands, save (Cmd+S), and close TextEdit when done."
 fi
@@ -260,11 +266,11 @@ fi
 if [ $DRY_RUN -eq 1 ]; then
 	printf 'Show commands to run? [Y/n] '
 	read -r confirm </dev/tty
-	case "$confirm" in [nN]*) echo "Aborted."; exit 0 ;; esac
+	case "$confirm" in [nN]*) echo "Aborted."; [ $PREEXISTING -eq 0 ] && rm -f "$PLAN"; exit 0 ;; esac
 	echo ""
 	echo "Dry run — commands that would run:"
 	grep -vE '^[[:space:]]*(#|$)' "$PLAN"
-	rm -f "$PLAN"
+	[ $PREEXISTING -eq 0 ] && rm -f "$PLAN"
 	exit 0
 fi
 
