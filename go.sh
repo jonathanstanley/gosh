@@ -40,9 +40,8 @@ trap 'rm -f "$PLAN"' EXIT
 
 cat <<'EOF' > "$PLAN"
 # Gosh — macOS Setup Plan
-#
-# Edit, add, comment out (#), or delete any commands, then Save (Cmd+S)
-# and close this window when you're done.
+# Everything below will run on your Mac once you confirm in Terminal.
+# Edit, add, comment out (#), or delete anything, then Save (Cmd+S) and close.
 
 
 # ==============================================================================
@@ -265,7 +264,8 @@ if [ -n "$EDITOR" ]; then
 	$EDITOR "$PLAN" </dev/tty >/dev/tty
 else
 	open -e "$PLAN"
-	echo "Opened plan in TextEdit. Edit, save (Cmd+S), and close TextEdit when you're done."
+	echo "Opened your macOS setup plan in TextEdit."
+	echo "Review or edit the commands, save (Cmd+S), and close TextEdit when done."
 fi
 
 if [ $DRY_RUN -eq 1 ]; then
