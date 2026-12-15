@@ -3,11 +3,19 @@
 ###############################################################################
 # Settings                                                                    #
 ###############################################################################
-source $PWD/goshsettings.txt
+echo "Enter contact info for the login screen lost/found notice (email is also used for your Gravatar user picture):"
+printf "Lost/found full name: "
+read -r FULLNAME </dev/tty
+printf "Lost/found phone number: "
+read -r PHONE </dev/tty
+printf "Lost/found email (also used for Gravatar): "
+read -r EMAIL </dev/tty
 
-# goshsettings.txt must look like this:
-# LOSTFOUNDTEXT="If found, please contact Jonathan Stanley: 1-800-REWARD, example@example.com"
-# USERPICTURE="https://www.gravatar.com/avatar/aaaaaaaaaaaaaaaaaaa?s=500.jpg"
+LOSTFOUNDTEXT="If found, please contact ${FULLNAME}: ${PHONE}, ${EMAIL}"
+if [ -n "$EMAIL" ]; then
+	GRAVATAR_HASH=$(printf '%s' "$EMAIL" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]' | md5 -q)
+	USERPICTURE="https://www.gravatar.com/avatar/${GRAVATAR_HASH}?s=500.jpg"
+fi
 
 ###############################################################################
 # Notes                                                                       #
@@ -101,18 +109,19 @@ defaults write com.apple.controlcenter "NSStatusItem Visible Item-0" -int 0;
 ###############################################################################
 # Set a standard user picture from a URL                                      #
 ###############################################################################
-#Use the picture from this GitHub account
-sudo curl -o "/Library/User Pictures/user_picture.png" $USERPICTURE
-user_picture="/Library/User Pictures/user_picture.png"
-if [ -f "$user_picture" ]
-then
-	#remove existing user picture
-	sudo -u $USER dscl . delete /Users/$USER jpegphoto
-	sudo -u $USER dscl . delete /Users/$USER Picture
-	#set new user picture
-	sudo dscl . create /Users/$USER Picture "$user_picture"
-else
-	echo "Failed to set:" $user_picture 
+if [ -n "$USERPICTURE" ]; then
+	sudo curl -fsSL -o "/Library/User Pictures/user_picture.png" "$USERPICTURE"
+	user_picture="/Library/User Pictures/user_picture.png"
+	if [ -f "$user_picture" ]
+	then
+		#remove existing user picture
+		sudo -u $USER dscl . delete /Users/$USER jpegphoto
+		sudo -u $USER dscl . delete /Users/$USER Picture
+		#set new user picture
+		sudo dscl . create /Users/$USER Picture "$user_picture"
+	else
+		echo "Failed to set:" $user_picture 
+	fi
 fi
 
 ###############################################################################
@@ -286,4 +295,6 @@ defaults write com.apple.LaunchServices LSQuarantine -bool false
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/hipaacert/macos-hipaa/master/comply.sh)"
 
 # Add lost/found notice on Login Window
-sudo defaults write /Library/Preferences/com.apple.loginwindow LoginwindowText "${LOSTFOUNDTEXT}"
+if [ -n "$FULLNAME" ] || [ -n "$PHONE" ] || [ -n "$EMAIL" ]; then
+	sudo defaults write /Library/Preferences/com.apple.loginwindow LoginwindowText "${LOSTFOUNDTEXT}"
+fi
