@@ -2,6 +2,7 @@
 cask "affinity"
 cask "brave-browser"
 cask "google-chrome"
+cask "grok-bot"
 cask "t3-code"
 cask "tailscale-app"
 cask "visual-studio-code"

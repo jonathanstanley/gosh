@@ -51,6 +51,7 @@ add_item "brew_core"          "Install Homebrew"
 add_item "app_affinity"       "Affinity"
 add_item "app_brave"          "Brave Browser"
 add_item "app_chrome"         "Google Chrome"
+add_item "app_grok_bot"       "Grok Bot"
 add_item "app_t3_code"        "T3 Code"
 add_item "app_tailscale"      "Tailscale"
 add_item "app_vscode"         "Visual Studio Code"
@@ -464,6 +465,7 @@ BREWFILE_CONTENT=""
 is_selected "app_affinity"    && BREWFILE_CONTENT+=$'cask "affinity"\n'
 is_selected "app_brave"       && BREWFILE_CONTENT+=$'cask "brave-browser"\n'
 is_selected "app_chrome"      && BREWFILE_CONTENT+=$'cask "google-chrome"\n'
+is_selected "app_grok_bot"    && BREWFILE_CONTENT+=$'cask "grok-bot"\n'
 is_selected "app_t3_code"     && BREWFILE_CONTENT+=$'cask "t3-code"\n'
 is_selected "app_tailscale"   && BREWFILE_CONTENT+=$'cask "tailscale-app"\n'
 is_selected "app_vscode"      && BREWFILE_CONTENT+=$'cask "visual-studio-code"\n'
