@@ -1,300 +1,297 @@
-#!/bin/sh
+#!/bin/bash
+# Gosh — an opinionated macOS setup script.
+# Opens a plain-text copy of the commands in TextEdit (or $EDITOR) so you can
+# edit, add, comment out (#), or delete anything before running.
+
+DRY_RUN=0
+[ "$1" = "--dry-run" ] && DRY_RUN=1
 
 ###############################################################################
-# Settings                                                                    #
+# Helpers used by the editable plan below                                     #
 ###############################################################################
-echo "Enter contact info for the login screen lost/found notice (email is also used for your Gravatar user picture):"
-printf "Lost/found full name: "
-read -r FULLNAME </dev/tty
-printf "Lost/found phone number: "
-read -r PHONE </dev/tty
-printf "Lost/found email (also used for Gravatar): "
-read -r EMAIL </dev/tty
+BREWFILE=""
+cask()    { BREWFILE+="cask \"$1\""$'\n'; }
+mas_app() { BREWFILE+="mas \"$1\", id: $2"$'\n'; }
 
-LOSTFOUNDTEXT="If found, please contact ${FULLNAME}: ${PHONE}, ${EMAIL}"
-if [ -n "$EMAIL" ]; then
-	GRAVATAR_HASH=$(printf '%s' "$EMAIL" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]' | md5 -q)
-	USERPICTURE="https://www.gravatar.com/avatar/${GRAVATAR_HASH}?s=500.jpg"
-fi
+install_homebrew() {
+	which -s brew || /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+}
 
-###############################################################################
-# Notes                                                                       #
-###############################################################################
-#how to find changes to settings:
-#find . -mmin -1 -type f -exec ls -l {} +
-# ** OR
-# $defaults read > before
-# $defaults read > after
-# code --diff before after
+set_gravatar_picture() {
+	[ -z "$EMAIL" ] && return
+	local hash pic="/Library/User Pictures/user_picture.png"
+	hash=$(printf '%s' "$EMAIL" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]' | md5 -q)
+	sudo curl -fsSL -o "$pic" "https://www.gravatar.com/avatar/${hash}?s=500.jpg" || return
+	sudo -u "$USER" dscl . delete "/Users/$USER" jpegphoto
+	sudo -u "$USER" dscl . delete "/Users/$USER" Picture
+	sudo dscl . create "/Users/$USER" Picture "$pic"
+}
 
-###############################################################################
-# Sudo                                                                        #
-###############################################################################
-echo "Enter admin password if prompted"
-sudo -v #-v adds 5 minutes https://www.sudo.ws/man/1.8.13/sudo.man.html
-
-# Keep-alive: update existing `sudo` time stamp until finished
-while true; do sudo -n true; sleep 60; kill -0 "$$" || exit; done 2>/dev/null &
+set_lostfound_notice() {
+	[ -z "$NAME$PHONE$EMAIL" ] && return
+	sudo defaults write /Library/Preferences/com.apple.loginwindow LoginwindowText "If found, please contact ${NAME}: ${PHONE}, ${EMAIL}"
+}
 
 ###############################################################################
-# Homebrew                                                                    #
+# Editable Plan (opens in TextEdit / $EDITOR before running)                  #
 ###############################################################################
-# Install homebrew if not already installed
-which -s brew
-if [[ $? != 0 ]] ; then
-    # Install Homebrew
-    /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/master/install.sh)"
-else
-   echo "Homebrew already installed"
-fi
+PLAN=$(mktemp /tmp/gosh.XXXXXX.sh)
+trap 'rm -f "$PLAN"' EXIT
 
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/jonathanstanley/gosh/master/bundle.sh)"
+cat <<'EOF' > "$PLAN"
+# Gosh — macOS Setup Plan
+# Everything below will run on your Mac once you confirm in Terminal.
+# Edit, add, comment out (#), or delete anything, then Save (Cmd+S) and close.
 
-#https://github.com/mathiasbynens/dotfiles/blob/master/.osx
-#https://dotfiles.github.io/
-###############################################################################
-# General UI/UX                                                               #
-###############################################################################
-# Close System Preferences panes to avoid overriding this script
-osascript -e 'tell application "System Preferences" to quit'
 
-#Show battery percent in system tray
-defaults write com.apple.menuextra.battery ShowPercent true
+# ==============================================================================
+# CONTACT INFO (for lost/found login message & Gravatar — leave blank to skip)
+# ==============================================================================
 
-# Enable lid wakeup
-sudo pmset -a lidwake 1
+NAME=""
+PHONE=""
+EMAIL=""
 
-# Expand save panel by default
-defaults write NSGlobalDomain NSNavPanelExpandedStateForSaveMode -bool true
-defaults write NSGlobalDomain NSNavPanelExpandedStateForSaveMode2 -bool true
 
-# Expand print panel by default
-defaults write NSGlobalDomain PMPrintingExpandedStateForPrint -bool true
-defaults write NSGlobalDomain PMPrintingExpandedStateForPrint2 -bool true
-  
-# Automatically quit printer app once the print jobs complete
-defaults write com.apple.print.PrintingPrefs "Quit When Finished" -bool true
+# ==============================================================================
+# HOMEBREW & APPS
+# ==============================================================================
 
-# Disable the crash reporter
+install_homebrew
+
+cask "affinity"
+cask "brave-browser"
+cask "google-chrome"
+cask "grok-bot"
+cask "t3-code"
+cask "tailscale-app"
+cask "visual-studio-code"
+cask "vlc"
+mas_app "Amazon Prime Video" 545519333
+
+
+# ==============================================================================
+# ACCOUNT & SECURITY
+# ==============================================================================
+
+# Set Gravatar user picture (uses EMAIL above)
+set_gravatar_picture
+
+# Set lost/found notice on Login Window (uses NAME, PHONE, EMAIL above)
+set_lostfound_notice
+
+# Run HIPAA compliance script (hipaacert/macos-hipaa)
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/hipaacert/macos-hipaa/master/comply.sh)"
+
+# Disable crash reporter
 defaults write com.apple.CrashReporter DialogType -string "none"
 
-# Disable Notification Center and remove the menu bar icon
-launchctl unload -w /System/Library/LaunchAgents/com.apple.notificationcenterui.plist 2> /dev/null
+# Disable recent items in dialogs
+defaults write -g NSNavRecentPlacesLimit -int 0
 
-# Stop iTunes from responding to the keyboard media keys
-launchctl unload -w /System/Library/LaunchAgents/com.apple.rcd.plist 2> /dev/null
 
-# Disable automatic autocorrect (annoying when typing code)
+# ==============================================================================
+# IRRITANTS
+# ==============================================================================
+
+# Mute startup chime
+sudo nvram StartupMute=%01
+
+# Disable autocorrect, auto-caps, double-space period & smart quotes/dashes
 defaults write NSGlobalDomain NSAutomaticSpellingCorrectionEnabled -bool false
 defaults write NSGlobalDomain NSAutomaticCapitalizationEnabled -bool false
 defaults write NSGlobalDomain NSAutomaticPeriodSubstitutionEnabled -bool false
 defaults write NSGlobalDomain NSAutomaticQuoteSubstitutionEnabled -bool false
 defaults write NSGlobalDomain NSAutomaticDashSubstitutionEnabled -bool false
 
-# Disable recent items
-defaults write -g NSNavRecentPlacesLimit -int 0
+# Disable iTunes/Music media keys
+launchctl unload -w /System/Library/LaunchAgents/com.apple.rcd.plist 2>/dev/null
 
-# Disable language / flag input menu in menu bar
-defaults write com.apple.TextInputMenu visible -bool false
+# Disable downloaded app ("Are you sure you want to open...") warning
+defaults write com.apple.LaunchServices LSQuarantine -bool false
 
-# Disable startup chime (revert with sudo nvram StartupMute=%00)
-sudo nvram StartupMute=%01
-
-# Hide extra icons in menu bar
-#remove wifi icon (available in bento box)
-defaults write com.apple.controlcenter "NSStatusItem Visible WiFi" -int 0 
-#remove spotlight search icon (use cmd+space)
-defaults write com.apple.controlcenter "NSStatusItem Visible Item-0" -int 0; 
-
-###############################################################################
-# Set a standard user picture from a URL                                      #
-###############################################################################
-if [ -n "$USERPICTURE" ]; then
-	sudo curl -fsSL -o "/Library/User Pictures/user_picture.png" "$USERPICTURE"
-	user_picture="/Library/User Pictures/user_picture.png"
-	if [ -f "$user_picture" ]
-	then
-		#remove existing user picture
-		sudo -u $USER dscl . delete /Users/$USER jpegphoto
-		sudo -u $USER dscl . delete /Users/$USER Picture
-		#set new user picture
-		sudo dscl . create /Users/$USER Picture "$user_picture"
-	else
-		echo "Failed to set:" $user_picture 
-	fi
-fi
-
-###############################################################################
-# Trackpad, mouse, keyboard, Bluetooth accessories, and input                 #
-###############################################################################
-# Trackpad: enable tap to click for this user and for the login screen
-defaults write com.apple.driver.AppleBluetoothMultitouch.trackpad Clicking -bool true
-defaults write com.apple.AppleMultitouchTrackpad Clicking -int 1
-defaults -currentHost write NSGlobalDomain com.apple.mouse.tapBehavior -int 1
-defaults write NSGlobalDomain com.apple.mouse.tapBehavior -int 1
-
-###############################################################################
-# Screen                                                                      #
-###############################################################################
-# Save screenshots to the desktop
-defaults write com.apple.screencapture location -string "${HOME}/Desktop"
-
-# Save screenshots in PNG format (other options: BMP, GIF, JPG, PDF, TIFF)
-defaults write com.apple.screencapture type -string "png"
-
-# Disable shadow in screenshots
-defaults write com.apple.screencapture disable-shadow -bool true
-
-###############################################################################
-# Finder                                                                      #
-###############################################################################
-# Set the default `PfDe` location for new Finder windows
-# For other paths, use `PfLo` and `file:///full/path/here/`
-defaults write com.apple.finder NewWindowTarget -string "PfLo"
-defaults write com.apple.finder NewWindowTargetPath -string "file://${HOME}/"
-
-# Finder: allow quitting via ⌘ + Q; doing so will also hide desktop icons
-defaults write com.apple.finder QuitMenuItem -bool true
-
-# Finder: disable window animations and Get Info animations
-defaults write com.apple.finder DisableAllAnimations -bool true
-
-# Finder: show hidden files by default (easy enough to toggle with cmd+shift+.)
-# defaults write com.apple.Finder AppleShowAllFiles -bool true
-
-# Finder: show all filename extensions
-defaults write NSGlobalDomain AppleShowAllExtensions -bool true
-
-# When performing a search, search the current folder by default
-defaults write com.apple.finder FXDefaultSearchScope -string "SCcf"
-
-# Disable the warning when changing a file extension
+# Disable warning when changing a file extension
 defaults write com.apple.finder FXEnableExtensionChangeWarning -bool false
 
-# Show the ~/Library folder
-#chflags nohidden ~/Library
+# Disable warning before emptying the Trash
+defaults write com.apple.finder WarnOnEmptyTrash -bool false
 
-# Finder: show status bar
-defaults write com.apple.finder ShowStatusBar -bool true
+# Disable Time Machine prompts to use new disks
+defaults write com.apple.TimeMachine DoNotOfferNewDisksForBackup -bool true
 
-# Finder: show path bar
-defaults write com.apple.finder ShowPathbar -bool true
+# Stop Photos from auto-opening when devices are plugged in
+defaults -currentHost write com.apple.ImageCapture disableHotPlug -bool true
 
-# Finder: remove color tags
-defaults write com.apple.finder ShowRecentTags -bool false
+# Auto-quit printer app once print jobs complete
+defaults write com.apple.print.PrintingPrefs "Quit When Finished" -bool true
 
-# Avoid creating .DS_Store files on network or USB volumes
+# Skip creating .DS_Store files on network & USB drives
 defaults write com.apple.desktopservices DSDontWriteNetworkStores -bool true
 defaults write com.apple.desktopservices DSDontWriteUSBStores -bool true
 
-# Use column view in all Finder windows by default
-# Four-letter codes for the view modes: `icnv` = icon, `clmv` = column, `Flwv` = coverflow, `Nlsv` = list
+
+# ==============================================================================
+# POWER USER
+# ==============================================================================
+
+# Show all filename extensions
+defaults write NSGlobalDomain AppleShowAllExtensions -bool true
+
+# Show Finder status bar & path bar
+defaults write com.apple.finder ShowStatusBar -bool true
+defaults write com.apple.finder ShowPathbar -bool true
+
+# Show the /Volumes folder
+sudo chflags nohidden /Volumes
+
+# Allow quitting Finder via Cmd+Q
+defaults write com.apple.finder QuitMenuItem -bool true
+
+# Expand save & print dialogs by default
+defaults write NSGlobalDomain NSNavPanelExpandedStateForSaveMode -bool true
+defaults write NSGlobalDomain NSNavPanelExpandedStateForSaveMode2 -bool true
+defaults write NSGlobalDomain PMPrintingExpandedStateForPrint -bool true
+defaults write NSGlobalDomain PMPrintingExpandedStateForPrint2 -bool true
+
+# Expand Google Chrome print dialog by default
+defaults write com.google.Chrome PMPrintingExpandedStateForPrint2 -bool true
+
+# Expand General, Open With & Privileges panes in Get Info
+defaults write com.apple.finder FXInfoPanesExpanded -dict General -bool true OpenWith -bool true Privileges -bool true
+
+# Search the current folder by default in Finder
+defaults write com.apple.finder FXDefaultSearchScope -string "SCcf"
+
+# Disable Finder window & Get Info animations
+defaults write com.apple.finder DisableAllAnimations -bool true
+
+
+# ==============================================================================
+# MENU BAR
+# ==============================================================================
+
+# Show battery percentage
+defaults write com.apple.menuextra.battery ShowPercent true
+
+# Hide WiFi & Spotlight icons
+defaults write com.apple.controlcenter "NSStatusItem Visible WiFi" -int 0
+defaults write com.apple.controlcenter "NSStatusItem Visible Item-0" -int 0
+
+# Hide language / flag input menu
+defaults write com.apple.TextInputMenu visible -bool false
+
+# Disable Notification Center
+launchctl unload -w /System/Library/LaunchAgents/com.apple.notificationcenterui.plist 2>/dev/null
+
+
+# ==============================================================================
+# FINDER
+# ==============================================================================
+
+# Open new Finder windows in Home folder
+defaults write com.apple.finder NewWindowTarget -string "PfLo"
+defaults write com.apple.finder NewWindowTargetPath -string "file://${HOME}/"
+
+# Use column view by default
 defaults write com.apple.finder FXPreferredViewStyle -string "clmv"
 
-# Show items in finder sidebar
+# Sidebar: show ejectables & servers, hide hard & removable disks
 defaults write com.apple.sidebarlists systemitems -dict-add ShowEjectables -bool true
 defaults write com.apple.sidebarlists systemitems -dict-add ShowHardDisks -bool false
 defaults write com.apple.sidebarlists systemitems -dict-add ShowRemovable -bool false
 defaults write com.apple.sidebarlists systemitems -dict-add ShowServers -bool true
 
-# Disable the warning before emptying the Trash
-defaults write com.apple.finder WarnOnEmptyTrash -bool false
+# Hide recent color tags
+defaults write com.apple.finder ShowRecentTags -bool false
 
-# Expand the “General”, “Open with”, and “Sharing & Permissions” File Info panes
-defaults write com.apple.finder FXInfoPanesExpanded -dict \
-	General -bool true \
-	OpenWith -bool true \
-	Privileges -bool true
-  
-# Show the /Volumes folder
-sudo chflags nohidden /Volumes
 
-# Set sidebar favorites
-#https://github.com/mosen/mysides
-# //not working on Apple silicon
-# mysides add $USER file:///Users/$USER/
-# mysides remove myDocuments.cannedSearch
-# mysides remove Applications
-# mysides remove Desktop
-# mysides remove Documents
+# ==============================================================================
+# DOCK & SPACES
+# ==============================================================================
 
-###############################################################################
-# Dock, Dashboard, and hot corners                                            #
-###############################################################################
-# Minimize windows into their application’s icon
-#defaults write com.apple.dock minimize-to-application -bool true
+# Auto-hide Dock with zero delay
+defaults write com.apple.dock autohide-delay -float 0
+defaults write com.apple.dock autohide -bool true
 
-# Set the icon size of Dock items to 36 pixels
+# Set Dock icon size to 36px
 defaults write com.apple.dock tilesize -int 36
 
-# Wipe all (default) app icons from the Dock
-# This is only really useful when setting up a new Mac, or if you don’t use the Dock to launch apps.
+# Clear all default app icons from Dock
 defaults write com.apple.dock persistent-apps -array
+
+# Hide recent apps in Dock
+defaults write com.apple.dock show-recents -bool false
 
 # Disable Dashboard
 defaults write com.apple.dashboard mcx-disabled -bool true
-
-# Don’t show Dashboard as a Space
 defaults write com.apple.dock dashboard-in-overlay -bool true
 
-# Don’t automatically rearrange Spaces based on most recent use
-defaults write com.apple.dock mru-spaces -bool false
-
-# Remove the auto-hiding Dock delay
-defaults write com.apple.dock autohide-delay -float 0
-
-# Automatically hide and show the Dock
-defaults write com.apple.dock autohide -bool true
-
-# Don't show recent applications in the Dock
-defaults write com.apple.dock show-recents -bool false
-
-# Disable the Launchpad gesture (pinch with thumb and three fingers)
+# Disable Launchpad pinch gesture & reset Launchpad
 defaults write com.apple.dock showLaunchpadGestureEnabled -int 0
-
-# Reset Launchpad, but keep the desktop wallpaper intact
 find "${HOME}/Library/Application Support/Dock" -name "*-*.db" -maxdepth 1 -delete
 
-###############################################################################
-# Time Machine                                                                #
-###############################################################################
-# Prevent Time Machine from prompting to use new hard drives as backup volume
-defaults write com.apple.TimeMachine DoNotOfferNewDisksForBackup -bool true
+# Keep Spaces in fixed order (don't rearrange by recent use)
+defaults write com.apple.dock mru-spaces -bool false
+
+
+# ==============================================================================
+# SYSTEM
+# ==============================================================================
+
+# Wake Mac when lid opens
+sudo pmset -a lidwake 1
+
+# Enable tap to click (user & login screen)
+defaults write com.apple.driver.AppleBluetoothMultitouch.trackpad Clicking -bool true
+defaults write com.apple.AppleMultitouchTrackpad Clicking -int 1
+defaults -currentHost write NSGlobalDomain com.apple.mouse.tapBehavior -int 1
+defaults write NSGlobalDomain com.apple.mouse.tapBehavior -int 1
+
+# Save screenshots to Desktop as PNG with no shadow
+defaults write com.apple.screencapture location -string "${HOME}/Desktop"
+defaults write com.apple.screencapture type -string "png"
+defaults write com.apple.screencapture disable-shadow -bool true
 
 # Disable local Time Machine backups
 sudo tmutil disablelocal
-sudo tmutil disable #big sur
+sudo tmutil disable
+EOF
 
 ###############################################################################
-# Photos                                                                      #
+# Open for Review, Confirm & Run                                              #
 ###############################################################################
+if [ -n "$EDITOR" ]; then
+	$EDITOR "$PLAN" </dev/tty >/dev/tty
+else
+	open -e "$PLAN"
+	echo "Opened your macOS setup plan in TextEdit."
+	echo "Review or edit the commands, save (Cmd+S), and close TextEdit when done."
+fi
 
-# Prevent Photos from opening automatically when devices are plugged in
-defaults -currentHost write com.apple.ImageCapture disableHotPlug -bool true
+if [ $DRY_RUN -eq 1 ]; then
+	printf 'Show commands to run? [Y/n] '
+	read -r confirm </dev/tty
+	case "$confirm" in [nN]*) echo "Aborted."; exit 0 ;; esac
+	echo ""
+	echo "Dry run — commands that would run:"
+	grep -vE '^[[:space:]]*(#|$)' "$PLAN"
+	exit 0
+fi
 
-###############################################################################
-# Google Chrome                                                               #
-###############################################################################
+printf 'Apply these changes? [y/N] '
+read -r confirm </dev/tty
+case "$confirm" in [yY]*) ;; *) echo "Aborted."; exit 0 ;; esac
 
-# Use the system-native print preview dialog
-#defaults write com.google.Chrome DisablePrintPreview -bool true
+echo "Enter admin password if prompted"
+sudo -v
+while true; do sudo -n true; sleep 60; kill -0 "$$" || exit; done 2>/dev/null &
 
-# Expand the print dialog by default
-defaults write com.google.Chrome PMPrintingExpandedStateForPrint2 -bool true
+osascript -e 'tell application "System Preferences" to quit' 2>/dev/null
 
-# Disable dark mode (indistinguishable from incognito)
-# defaults write com.google.Chrome NSRequiresAquaSystemAppearance -bool YES
+# shellcheck disable=SC1090
+source "$PLAN"
 
-###############################################################################
-# Security                                                                    #
-###############################################################################
-# Disable the “are you sure you want to open this application?” dialog
-defaults write com.apple.LaunchServices LSQuarantine -bool false
-
-#Set security for HIPAA compliance
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/hipaacert/macos-hipaa/master/comply.sh)"
-
-# Add lost/found notice on Login Window
-if [ -n "$FULLNAME" ] || [ -n "$PHONE" ] || [ -n "$EMAIL" ]; then
-	sudo defaults write /Library/Preferences/com.apple.loginwindow LoginwindowText "${LOSTFOUNDTEXT}"
+if [ -n "$BREWFILE" ]; then
+	install_homebrew
+	printf '%s' "$BREWFILE" | brew bundle --no-lock --file=-
 fi
