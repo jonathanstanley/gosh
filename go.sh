@@ -1,203 +1,297 @@
 #!/bin/bash
+# Gosh — an opinionated macOS setup script.
+# Opens a plain-text copy of the commands in TextEdit (or $EDITOR) so you can
+# delete or comment out (#) anything you want to skip before running.
 
-GOSH_REPO="jonathanstanley/gosh"
-GOSH_REF="${GOSH_REF:-main}"
 DRY_RUN=0
-if [ "$1" = "--dry-run" ]; then
-	DRY_RUN=1
-fi
+[ "$1" = "--dry-run" ] && DRY_RUN=1
 
 ###############################################################################
-# Load lib/checklist.sh and settings.yaml (local checkout or GitHub raw)      #
+# Helpers used by the editable plan below                                     #
 ###############################################################################
-SCRIPT_DIR=""
-if [ -f "${BASH_SOURCE[0]}" ]; then
-	SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-fi
+BREWFILE=""
+cask()    { BREWFILE+="cask \"$1\""$'\n'; }
+mas_app() { BREWFILE+="mas \"$1\", id: $2"$'\n'; }
 
-if [ -n "$SCRIPT_DIR" ] && [ -f "$SCRIPT_DIR/lib/checklist.sh" ] && [ -f "$SCRIPT_DIR/settings.yaml" ]; then
-	# shellcheck source=lib/checklist.sh
-	source "$SCRIPT_DIR/lib/checklist.sh"
-	SETTINGS_YAML="$(cat "$SCRIPT_DIR/settings.yaml")"
-else
-	RAW_BASE="https://raw.githubusercontent.com/${GOSH_REPO}/${GOSH_REF}"
-	eval "$(curl -fsSL "${RAW_BASE}/lib/checklist.sh")"
-	SETTINGS_YAML="$(curl -fsSL "${RAW_BASE}/settings.yaml")"
-fi
-
-###############################################################################
-# Minimal YAML parser for settings.yaml                                       #
-###############################################################################
-ITEM_IDS=()
-ITEM_LABELS=()
-ITEM_CHECKED=()
-ITEM_KIND=()    # section | cask | mas | run
-ITEM_VALUE=()   # cask name | mas id | shell command
-
-load_settings_yaml() {
-	local idx=-1
-	local in_block=0
-	local line
-
-	while IFS= read -r line || [ -n "$line" ]; do
-		# Strip carriage return if present
-		line="${line%$'\r'}"
-
-		# Multi-line `run: |` block (6+ leading spaces)
-		if [ $in_block -eq 1 ]; then
-			if [[ "$line" == "      "* ]]; then
-				ITEM_VALUE[$idx]+="${line#      }"$'\n'
-				continue
-			elif [ -z "${line// /}" ]; then
-				continue
-			else
-				in_block=0
-			fi
-		fi
-
-		# Skip blank lines and comments
-		if [ -z "${line// /}" ] || [[ "$line" == \#* ]] || [[ "$line" =~ ^[[:space:]]*# ]]; then
-			continue
-		fi
-
-		if [[ "$line" != " "* ]] && [[ "$line" == *: ]]; then
-			# Top-level section header: "Section Name:"
-			ITEM_IDS+=("")
-			ITEM_LABELS+=("${line%:}")
-			ITEM_CHECKED+=(-1)
-			ITEM_KIND+=("section")
-			ITEM_VALUE+=("")
-			idx=$((${#ITEM_LABELS[@]} - 1))
-		elif [[ "$line" == "  - name: "* ]]; then
-			ITEM_IDS+=("")
-			ITEM_LABELS+=("${line#  - name: }")
-			ITEM_CHECKED+=(1)
-			ITEM_KIND+=("")
-			ITEM_VALUE+=("")
-			idx=$((${#ITEM_LABELS[@]} - 1))
-		elif [[ "$line" == "    id: "* ]]; then
-			ITEM_IDS[$idx]="${line#    id: }"
-		elif [[ "$line" == "    cask: "* ]]; then
-			ITEM_KIND[$idx]="cask"
-			ITEM_VALUE[$idx]="${line#    cask: }"
-		elif [[ "$line" == "    mas: "* ]]; then
-			ITEM_KIND[$idx]="mas"
-			ITEM_VALUE[$idx]="${line#    mas: }"
-		elif [[ "$line" == "    run: |" ]]; then
-			ITEM_KIND[$idx]="run"
-			ITEM_VALUE[$idx]=""
-			in_block=1
-		elif [[ "$line" == "    run: "* ]]; then
-			ITEM_KIND[$idx]="run"
-			ITEM_VALUE[$idx]="${line#    run: }"
-		fi
-	done <<< "$SETTINGS_YAML"
+install_homebrew() {
+	which -s brew || /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
 }
 
-load_settings_yaml
-
-###############################################################################
-# Helpers called by settings.yaml                                             #
-###############################################################################
 set_gravatar_picture() {
-	if [ -z "$USERPICTURE" ]; then
-		return
-	fi
-	local user_picture="/Library/User Pictures/user_picture.png"
-	sudo curl -fsSL -o "$user_picture" "$USERPICTURE"
-	if [ -f "$user_picture" ]; then
-		sudo -u "$USER" dscl . delete "/Users/$USER" jpegphoto
-		sudo -u "$USER" dscl . delete "/Users/$USER" Picture
-		sudo dscl . create "/Users/$USER" Picture "$user_picture"
-	else
-		echo "Failed to set: $user_picture"
-	fi
+	[ -z "$EMAIL" ] && return
+	local hash pic="/Library/User Pictures/user_picture.png"
+	hash=$(printf '%s' "$EMAIL" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]' | md5 -q)
+	sudo curl -fsSL -o "$pic" "https://www.gravatar.com/avatar/${hash}?s=500.jpg" || return
+	sudo -u "$USER" dscl . delete "/Users/$USER" jpegphoto
+	sudo -u "$USER" dscl . delete "/Users/$USER" Picture
+	sudo dscl . create "/Users/$USER" Picture "$pic"
 }
 
 set_lostfound_notice() {
-	if [ -n "$FULLNAME" ] || [ -n "$PHONE" ] || [ -n "$EMAIL" ]; then
-		sudo defaults write /Library/Preferences/com.apple.loginwindow LoginwindowText "${LOSTFOUNDTEXT}"
-	fi
+	[ -z "$NAME$PHONE$EMAIL" ] && return
+	sudo defaults write /Library/Preferences/com.apple.loginwindow LoginwindowText "If found, please contact ${NAME}: ${PHONE}, ${EMAIL}"
 }
 
 ###############################################################################
-# Run Interactive Checklist                                                   #
+# Editable Plan (opens in TextEdit / $EDITOR before running)                  #
 ###############################################################################
-run_checklist
+PLAN=$(mktemp /tmp/gosh.XXXXXX.sh)
+trap 'rm -f "$PLAN"' EXIT
+
+cat <<'EOF' > "$PLAN"
+# Gosh — macOS Setup Plan
+#
+# Delete or comment out (#) anything you want to skip, then Save (Cmd+S)
+# and close this window when you're done.
+
+
+# ==============================================================================
+# CONTACT INFO (for lost/found login message & Gravatar — leave blank to skip)
+# ==============================================================================
+
+NAME=""
+PHONE=""
+EMAIL=""
+
+
+# ==============================================================================
+# HOMEBREW & APPS
+# ==============================================================================
+
+install_homebrew
+
+cask "affinity"
+cask "brave-browser"
+cask "google-chrome"
+cask "grok-bot"
+cask "t3-code"
+cask "tailscale-app"
+cask "visual-studio-code"
+cask "vlc"
+mas_app "Amazon Prime Video" 545519333
+
+
+# ==============================================================================
+# ACCOUNT & SECURITY
+# ==============================================================================
+
+# Set Gravatar user picture (uses EMAIL above)
+set_gravatar_picture
+
+# Set lost/found notice on Login Window (uses NAME, PHONE, EMAIL above)
+set_lostfound_notice
+
+# Run HIPAA compliance script (hipaacert/macos-hipaa)
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/hipaacert/macos-hipaa/master/comply.sh)"
+
+# Disable crash reporter
+defaults write com.apple.CrashReporter DialogType -string "none"
+
+# Disable recent items in dialogs
+defaults write -g NSNavRecentPlacesLimit -int 0
+
+
+# ==============================================================================
+# IRRITANTS
+# ==============================================================================
+
+# Mute startup chime
+sudo nvram StartupMute=%01
+
+# Disable autocorrect, auto-caps, double-space period & smart quotes/dashes
+defaults write NSGlobalDomain NSAutomaticSpellingCorrectionEnabled -bool false
+defaults write NSGlobalDomain NSAutomaticCapitalizationEnabled -bool false
+defaults write NSGlobalDomain NSAutomaticPeriodSubstitutionEnabled -bool false
+defaults write NSGlobalDomain NSAutomaticQuoteSubstitutionEnabled -bool false
+defaults write NSGlobalDomain NSAutomaticDashSubstitutionEnabled -bool false
+
+# Disable iTunes/Music media keys
+launchctl unload -w /System/Library/LaunchAgents/com.apple.rcd.plist 2>/dev/null
+
+# Disable downloaded app ("Are you sure you want to open...") warning
+defaults write com.apple.LaunchServices LSQuarantine -bool false
+
+# Disable warning when changing a file extension
+defaults write com.apple.finder FXEnableExtensionChangeWarning -bool false
+
+# Disable warning before emptying the Trash
+defaults write com.apple.finder WarnOnEmptyTrash -bool false
+
+# Disable Time Machine prompts to use new disks
+defaults write com.apple.TimeMachine DoNotOfferNewDisksForBackup -bool true
+
+# Stop Photos from auto-opening when devices are plugged in
+defaults -currentHost write com.apple.ImageCapture disableHotPlug -bool true
+
+# Auto-quit printer app once print jobs complete
+defaults write com.apple.print.PrintingPrefs "Quit When Finished" -bool true
+
+# Skip creating .DS_Store files on network & USB drives
+defaults write com.apple.desktopservices DSDontWriteNetworkStores -bool true
+defaults write com.apple.desktopservices DSDontWriteUSBStores -bool true
+
+
+# ==============================================================================
+# POWER USER
+# ==============================================================================
+
+# Show all filename extensions
+defaults write NSGlobalDomain AppleShowAllExtensions -bool true
+
+# Show Finder status bar & path bar
+defaults write com.apple.finder ShowStatusBar -bool true
+defaults write com.apple.finder ShowPathbar -bool true
+
+# Show the /Volumes folder
+sudo chflags nohidden /Volumes
+
+# Allow quitting Finder via Cmd+Q
+defaults write com.apple.finder QuitMenuItem -bool true
+
+# Expand save & print dialogs by default
+defaults write NSGlobalDomain NSNavPanelExpandedStateForSaveMode -bool true
+defaults write NSGlobalDomain NSNavPanelExpandedStateForSaveMode2 -bool true
+defaults write NSGlobalDomain PMPrintingExpandedStateForPrint -bool true
+defaults write NSGlobalDomain PMPrintingExpandedStateForPrint2 -bool true
+
+# Expand Google Chrome print dialog by default
+defaults write com.google.Chrome PMPrintingExpandedStateForPrint2 -bool true
+
+# Expand General, Open With & Privileges panes in Get Info
+defaults write com.apple.finder FXInfoPanesExpanded -dict General -bool true OpenWith -bool true Privileges -bool true
+
+# Search the current folder by default in Finder
+defaults write com.apple.finder FXDefaultSearchScope -string "SCcf"
+
+# Disable Finder window & Get Info animations
+defaults write com.apple.finder DisableAllAnimations -bool true
+
+
+# ==============================================================================
+# MENU BAR
+# ==============================================================================
+
+# Show battery percentage
+defaults write com.apple.menuextra.battery ShowPercent true
+
+# Hide WiFi & Spotlight icons
+defaults write com.apple.controlcenter "NSStatusItem Visible WiFi" -int 0
+defaults write com.apple.controlcenter "NSStatusItem Visible Item-0" -int 0
+
+# Hide language / flag input menu
+defaults write com.apple.TextInputMenu visible -bool false
+
+# Disable Notification Center
+launchctl unload -w /System/Library/LaunchAgents/com.apple.notificationcenterui.plist 2>/dev/null
+
+
+# ==============================================================================
+# FINDER
+# ==============================================================================
+
+# Open new Finder windows in Home folder
+defaults write com.apple.finder NewWindowTarget -string "PfLo"
+defaults write com.apple.finder NewWindowTargetPath -string "file://${HOME}/"
+
+# Use column view by default
+defaults write com.apple.finder FXPreferredViewStyle -string "clmv"
+
+# Sidebar: show ejectables & servers, hide hard & removable disks
+defaults write com.apple.sidebarlists systemitems -dict-add ShowEjectables -bool true
+defaults write com.apple.sidebarlists systemitems -dict-add ShowHardDisks -bool false
+defaults write com.apple.sidebarlists systemitems -dict-add ShowRemovable -bool false
+defaults write com.apple.sidebarlists systemitems -dict-add ShowServers -bool true
+
+# Hide recent color tags
+defaults write com.apple.finder ShowRecentTags -bool false
+
+
+# ==============================================================================
+# DOCK & SPACES
+# ==============================================================================
+
+# Auto-hide Dock with zero delay
+defaults write com.apple.dock autohide-delay -float 0
+defaults write com.apple.dock autohide -bool true
+
+# Set Dock icon size to 36px
+defaults write com.apple.dock tilesize -int 36
+
+# Clear all default app icons from Dock
+defaults write com.apple.dock persistent-apps -array
+
+# Hide recent apps in Dock
+defaults write com.apple.dock show-recents -bool false
+
+# Disable Dashboard
+defaults write com.apple.dashboard mcx-disabled -bool true
+defaults write com.apple.dock dashboard-in-overlay -bool true
+
+# Disable Launchpad pinch gesture & reset Launchpad
+defaults write com.apple.dock showLaunchpadGestureEnabled -int 0
+find "${HOME}/Library/Application Support/Dock" -name "*-*.db" -maxdepth 1 -delete
+
+# Keep Spaces in fixed order (don't rearrange by recent use)
+defaults write com.apple.dock mru-spaces -bool false
+
+
+# ==============================================================================
+# SYSTEM
+# ==============================================================================
+
+# Wake Mac when lid opens
+sudo pmset -a lidwake 1
+
+# Enable tap to click (user & login screen)
+defaults write com.apple.driver.AppleBluetoothMultitouch.trackpad Clicking -bool true
+defaults write com.apple.AppleMultitouchTrackpad Clicking -int 1
+defaults -currentHost write NSGlobalDomain com.apple.mouse.tapBehavior -int 1
+defaults write NSGlobalDomain com.apple.mouse.tapBehavior -int 1
+
+# Save screenshots to Desktop as PNG with no shadow
+defaults write com.apple.screencapture location -string "${HOME}/Desktop"
+defaults write com.apple.screencapture type -string "png"
+defaults write com.apple.screencapture disable-shadow -bool true
+
+# Disable local Time Machine backups
+sudo tmutil disablelocal
+sudo tmutil disable
+EOF
+
+###############################################################################
+# Open for Review, Confirm & Run                                              #
+###############################################################################
+if [ -n "$EDITOR" ]; then
+	$EDITOR "$PLAN" </dev/tty >/dev/tty
+else
+	open -e "$PLAN"
+	echo "Opened plan in TextEdit. Edit, save (Cmd+S), and close TextEdit when you're done."
+fi
 
 if [ $DRY_RUN -eq 1 ]; then
-	echo "Dry run — would apply these changes:"
-	for ((i = 0; i < ${#ITEM_LABELS[@]}; i++)); do
-		if [ "${ITEM_CHECKED[$i]}" -eq 1 ]; then
-			echo "  [x] ${ITEM_LABELS[$i]}"
-		fi
-	done
+	printf 'Show commands to run? [Y/n] '
+	read -r confirm </dev/tty
+	case "$confirm" in [nN]*) echo "Aborted."; exit 0 ;; esac
+	echo ""
+	echo "Dry run — commands that would run:"
+	grep -vE '^[[:space:]]*(#|$)' "$PLAN"
 	exit 0
 fi
 
-###############################################################################
-# Prompts (only asked if relevant items are selected)                         #
-###############################################################################
-FULLNAME=""
-PHONE=""
-EMAIL=""
-LOSTFOUNDTEXT=""
-USERPICTURE=""
+printf 'Apply these changes? [y/N] '
+read -r confirm </dev/tty
+case "$confirm" in [yY]*) ;; *) echo "Aborted."; exit 0 ;; esac
 
-if is_selected "sec_lostfound"; then
-	echo "Enter contact info for the login screen lost/found notice (email is also used for your Gravatar user picture):"
-	printf "Lost/found full name: "
-	read -r FULLNAME </dev/tty
-	printf "Lost/found phone number: "
-	read -r PHONE </dev/tty
-	printf "Lost/found email (also used for Gravatar): "
-	read -r EMAIL </dev/tty
-	LOSTFOUNDTEXT="If found, please contact ${FULLNAME}: ${PHONE}, ${EMAIL}"
-elif is_selected "user_picture"; then
-	printf "Email for Gravatar user picture: "
-	read -r EMAIL </dev/tty
-fi
-
-if is_selected "user_picture" && [ -n "$EMAIL" ]; then
-	GRAVATAR_HASH=$(printf '%s' "$EMAIL" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]' | md5 -q)
-	USERPICTURE="https://www.gravatar.com/avatar/${GRAVATAR_HASH}?s=500.jpg"
-fi
-
-###############################################################################
-# Sudo & Execution                                                            #
-###############################################################################
 echo "Enter admin password if prompted"
 sudo -v
 while true; do sudo -n true; sleep 60; kill -0 "$$" || exit; done 2>/dev/null &
 
-# Close System Preferences panes to avoid overriding settings
 osascript -e 'tell application "System Preferences" to quit' 2>/dev/null
 
-# Collect checked Homebrew casks & App Store apps
-BREWFILE_CONTENT=""
-for ((i = 0; i < ${#ITEM_LABELS[@]}; i++)); do
-	if [ "${ITEM_CHECKED[$i]}" -eq 1 ]; then
-		if [ "${ITEM_KIND[$i]}" = "cask" ]; then
-			BREWFILE_CONTENT+=$'cask "'"${ITEM_VALUE[$i]}"$'"\n'
-		elif [ "${ITEM_KIND[$i]}" = "mas" ]; then
-			BREWFILE_CONTENT+=$'mas "'"${ITEM_LABELS[$i]}"$'", id: '"${ITEM_VALUE[$i]}"$'\n'
-		fi
-	fi
-done
+# shellcheck disable=SC1090
+source "$PLAN"
 
-# Ensure Homebrew is installed if needed by selected apps
-if [ -n "$BREWFILE_CONTENT" ] && ! which -s brew; then
-	/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-fi
-
-# Run checked shell tasks (in order)
-for ((i = 0; i < ${#ITEM_LABELS[@]}; i++)); do
-	if [ "${ITEM_CHECKED[$i]}" -eq 1 ] && [ "${ITEM_KIND[$i]}" = "run" ]; then
-		eval "${ITEM_VALUE[$i]}"
-	fi
-done
-
-# Install checked Homebrew casks & Mac App Store apps
-if [ -n "$BREWFILE_CONTENT" ]; then
-	printf '%s' "$BREWFILE_CONTENT" | brew bundle --no-lock --file=-
+if [ -n "$BREWFILE" ]; then
+	install_homebrew
+	printf '%s' "$BREWFILE" | brew bundle --no-lock --file=-
 fi

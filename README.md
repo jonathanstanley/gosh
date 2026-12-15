@@ -1,18 +1,18 @@
 # Gosh
 An opinionated script to initialize and configure a new Mac with preferred macOS settings, automatic app installs, and security defaults.
 
-Every option is presented in an interactive checklist so you can uncheck anything you want to skip—and if you'd like different defaults or apps, feel free to fork this repo and customize `settings.yaml` (and `Brewfile`) for your own setup.
+Running `go.sh` opens the full list of commands in TextEdit (or `$EDITOR`) so you can review everything, fill in your lost/found contact info, and delete or comment out (`#`) anything you want to skip before applying. Feel free to fork this repo and customize `go.sh` and `Brewfile` for your own setup.
 
-![Gosh interactive checklist](assets/preview.gif)
+![Gosh editable setup plan](assets/preview.png)
 
 ## Installation
 In Terminal, run:
 ```bash
 bash <(curl -s https://raw.githubusercontent.com/jonathanstanley/gosh/main/go.sh)
 ```
-Use the arrow keys and `Space` to uncheck anything you want to skip, then press `Enter` to apply. If the lost/found notice or Gravatar user picture is checked, you'll be prompted for your contact info.
+Delete or `#` comment out any lines you want to skip, save (`Cmd+S`), close TextEdit, and confirm `y` in Terminal to apply.
 
-To preview the checklist without making any changes:
+To preview without making any changes:
 ```bash
 bash <(curl -s https://raw.githubusercontent.com/jonathanstanley/gosh/main/go.sh) --dry-run
 ```
