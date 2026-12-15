@@ -246,10 +246,6 @@ defaults write NSGlobalDomain com.apple.mouse.tapBehavior -int 1
 defaults write com.apple.screencapture location -string "${HOME}/Desktop"
 defaults write com.apple.screencapture type -string "png"
 defaults write com.apple.screencapture disable-shadow -bool true
-
-# Disable local Time Machine backups
-sudo tmutil disablelocal
-sudo tmutil disable
 EOF
 
 ###############################################################################
