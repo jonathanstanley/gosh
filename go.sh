@@ -28,7 +28,6 @@ set_lostfound_notice() {
 # Editable Plan (opens in TextEdit / $EDITOR before running)                  #
 ###############################################################################
 PLAN=$(mktemp /tmp/gosh.XXXXXX.sh)
-trap 'rm -f "$PLAN"' EXIT
 
 cat <<'EOF' > "$PLAN"
 # Gosh — macOS Setup Plan
@@ -266,12 +265,13 @@ if [ $DRY_RUN -eq 1 ]; then
 	echo ""
 	echo "Dry run — commands that would run:"
 	grep -vE '^[[:space:]]*(#|$)' "$PLAN"
+	rm -f "$PLAN"
 	exit 0
 fi
 
 printf 'Apply these changes? [y/N] '
 read -r confirm </dev/tty
-case "$confirm" in [yY]*) ;; *) echo "Aborted."; exit 0 ;; esac
+case "$confirm" in [yY]*) ;; *) echo "Aborted. Kept plan at $PLAN"; exit 0 ;; esac
 
 echo "Enter admin password if prompted"
 sudo -v
@@ -281,3 +281,11 @@ osascript -e 'tell application "System Preferences" to quit' 2>/dev/null
 
 # shellcheck disable=SC1090
 source "$PLAN"
+
+echo ""
+printf 'Did everything install properly? Delete the saved plan (%s)? [y/N] ' "$PLAN"
+read -r cleanup </dev/tty
+case "$cleanup" in
+	[yY]*) rm -f "$PLAN"; echo "Deleted $PLAN" ;;
+	*) echo "Kept plan at $PLAN" ;;
+esac
