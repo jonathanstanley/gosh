@@ -1,15 +1,22 @@
 # Gosh
 Programmatically initialize / setup a new Mac with preferred settings, automatic app install, and proper security settings for macOS.
 
+![Gosh interactive checklist](assets/preview.gif)
+
 ## Installation
-In terminal, enter 
+In Terminal, run:
 ```bash
-sh <(curl -s https://raw.githubusercontent.com/jonathanstanley/gosh/master/go.sh)
+bash <(curl -s https://raw.githubusercontent.com/jonathanstanley/gosh/main/go.sh)
 ```
-Accept the prompts to install apps and enter password as needed.
+Use the arrow keys and `Space` to uncheck anything you want to skip, then press `Enter` to apply. If the lost/found notice or Gravatar user picture is checked, you'll be prompted for your contact info.
+
+To preview the checklist without making any changes:
+```bash
+bash <(curl -s https://raw.githubusercontent.com/jonathanstanley/gosh/main/go.sh) --dry-run
+```
 
 ## Update Applications
-In terminal, enter 
+In Terminal, run:
 ```bash
-sh <(curl -s https://raw.githubusercontent.com/jonathanstanley/gosh/master/bundle.sh)
+bash <(curl -s https://raw.githubusercontent.com/jonathanstanley/gosh/main/bundle.sh)
 ```
