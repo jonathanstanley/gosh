@@ -1,0 +1,178 @@
+# Gosh macOS settings & apps
+#
+# Structure:
+#   Section Name:
+#     - name: Label shown in checklist
+#       cask: homebrew-cask-name      # or: mas: <app-store-id>
+#       run: single-line command      # or: run: | for multi-line commands
+#
+# Tips for finding new macOS defaults:
+#   defaults read > before && defaults read > after && code --diff before after
+
+Homebrew & Apps:
+  - name: Install Homebrew
+    id: brew_core
+    run: |
+      which -s brew || /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+  - name: Affinity
+    cask: affinity
+  - name: Brave Browser
+    cask: brave-browser
+  - name: Google Chrome
+    cask: google-chrome
+  - name: Grok Bot
+    cask: grok-bot
+  - name: T3 Code
+    cask: t3-code
+  - name: Tailscale
+    cask: tailscale-app
+  - name: Visual Studio Code
+    cask: visual-studio-code
+  - name: VLC
+    cask: vlc
+  - name: Amazon Prime Video (App Store)
+    mas: 545519333
+
+Account:
+  - name: Set Gravatar user picture
+    id: user_picture
+    run: set_gravatar_picture
+
+Security & Privacy:
+  - name: Set lost/found login message
+    id: sec_lostfound
+    run: set_lostfound_notice
+  - name: Run HIPAA compliance script
+    run: /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/hipaacert/macos-hipaa/master/comply.sh)"
+  - name: Disable crash reporter
+    run: defaults write com.apple.CrashReporter DialogType -string "none"
+  - name: Disable recent items in dialogs
+    run: defaults write -g NSNavRecentPlacesLimit -int 0
+
+Irritants:
+  - name: Mute startup chime
+    run: sudo nvram StartupMute=%01
+  - name: Disable autocorrect, auto-caps & smart quotes
+    run: |
+      defaults write NSGlobalDomain NSAutomaticSpellingCorrectionEnabled -bool false
+      defaults write NSGlobalDomain NSAutomaticCapitalizationEnabled -bool false
+      defaults write NSGlobalDomain NSAutomaticPeriodSubstitutionEnabled -bool false
+      defaults write NSGlobalDomain NSAutomaticQuoteSubstitutionEnabled -bool false
+      defaults write NSGlobalDomain NSAutomaticDashSubstitutionEnabled -bool false
+  - name: Disable iTunes/Music media keys
+    run: launchctl unload -w /System/Library/LaunchAgents/com.apple.rcd.plist 2>/dev/null
+  - name: Disable downloaded app warning
+    run: defaults write com.apple.LaunchServices LSQuarantine -bool false
+  - name: Disable file extension change warning
+    run: defaults write com.apple.finder FXEnableExtensionChangeWarning -bool false
+  - name: Disable empty Trash warning
+    run: defaults write com.apple.finder WarnOnEmptyTrash -bool false
+  - name: Disable Time Machine new disk prompts
+    run: defaults write com.apple.TimeMachine DoNotOfferNewDisksForBackup -bool true
+  - name: Stop Photos auto-opening on plug-in
+    run: defaults -currentHost write com.apple.ImageCapture disableHotPlug -bool true
+  - name: Auto-quit printer app when done
+    run: defaults write com.apple.print.PrintingPrefs "Quit When Finished" -bool true
+  - name: Skip .DS_Store on network & USB drives
+    run: |
+      defaults write com.apple.desktopservices DSDontWriteNetworkStores -bool true
+      defaults write com.apple.desktopservices DSDontWriteUSBStores -bool true
+
+Power User:
+  - name: Show all file extensions
+    run: defaults write NSGlobalDomain AppleShowAllExtensions -bool true
+  - name: Show status bar & path bar
+    run: |
+      defaults write com.apple.finder ShowStatusBar -bool true
+      defaults write com.apple.finder ShowPathbar -bool true
+  - name: Show /Volumes folder
+    run: sudo chflags nohidden /Volumes
+  - name: Allow quitting Finder (Cmd+Q)
+    run: defaults write com.apple.finder QuitMenuItem -bool true
+  - name: Expand save & print dialogs
+    run: |
+      defaults write NSGlobalDomain NSNavPanelExpandedStateForSaveMode -bool true
+      defaults write NSGlobalDomain NSNavPanelExpandedStateForSaveMode2 -bool true
+      defaults write NSGlobalDomain PMPrintingExpandedStateForPrint -bool true
+      defaults write NSGlobalDomain PMPrintingExpandedStateForPrint2 -bool true
+  - name: Expand Chrome print dialog
+    run: defaults write com.google.Chrome PMPrintingExpandedStateForPrint2 -bool true
+  - name: Expand Get Info panes
+    run: |
+      defaults write com.apple.finder FXInfoPanesExpanded -dict \
+        General -bool true \
+        OpenWith -bool true \
+        Privileges -bool true
+  - name: Search current folder by default
+    run: defaults write com.apple.finder FXDefaultSearchScope -string "SCcf"
+  - name: Disable Finder animations
+    run: defaults write com.apple.finder DisableAllAnimations -bool true
+
+Menu Bar:
+  - name: Show battery percentage
+    run: defaults write com.apple.menuextra.battery ShowPercent true
+  - name: Hide WiFi & Spotlight icons
+    run: |
+      defaults write com.apple.controlcenter "NSStatusItem Visible WiFi" -int 0
+      defaults write com.apple.controlcenter "NSStatusItem Visible Item-0" -int 0
+  - name: Hide language / flag menu
+    run: defaults write com.apple.TextInputMenu visible -bool false
+  - name: Disable Notification Center
+    run: launchctl unload -w /System/Library/LaunchAgents/com.apple.notificationcenterui.plist 2>/dev/null
+
+Finder:
+  - name: Open new windows in Home
+    run: |
+      defaults write com.apple.finder NewWindowTarget -string "PfLo"
+      defaults write com.apple.finder NewWindowTargetPath -string "file://${HOME}/"
+  - name: Use column view by default
+    run: defaults write com.apple.finder FXPreferredViewStyle -string "clmv"
+  - name: Show ejectables & servers in sidebar (hide disks)
+    run: |
+      defaults write com.apple.sidebarlists systemitems -dict-add ShowEjectables -bool true
+      defaults write com.apple.sidebarlists systemitems -dict-add ShowHardDisks -bool false
+      defaults write com.apple.sidebarlists systemitems -dict-add ShowRemovable -bool false
+      defaults write com.apple.sidebarlists systemitems -dict-add ShowServers -bool true
+  - name: Hide recent tags
+    run: defaults write com.apple.finder ShowRecentTags -bool false
+
+Dock & Spaces:
+  - name: Auto-hide Dock (no delay)
+    run: |
+      defaults write com.apple.dock autohide-delay -float 0
+      defaults write com.apple.dock autohide -bool true
+  - name: Set icon size to 36px
+    run: defaults write com.apple.dock tilesize -int 36
+  - name: Clear default Dock apps
+    run: defaults write com.apple.dock persistent-apps -array
+  - name: Hide recent apps
+    run: defaults write com.apple.dock show-recents -bool false
+  - name: Disable Dashboard
+    run: |
+      defaults write com.apple.dashboard mcx-disabled -bool true
+      defaults write com.apple.dock dashboard-in-overlay -bool true
+  - name: Disable Launchpad pinch gesture & reset
+    run: |
+      defaults write com.apple.dock showLaunchpadGestureEnabled -int 0
+      find "${HOME}/Library/Application Support/Dock" -name "*-*.db" -maxdepth 1 -delete
+  - name: Keep Spaces in fixed order
+    run: defaults write com.apple.dock mru-spaces -bool false
+
+System:
+  - name: Wake Mac when lid opens
+    run: sudo pmset -a lidwake 1
+  - name: Enable tap to click
+    run: |
+      defaults write com.apple.driver.AppleBluetoothMultitouch.trackpad Clicking -bool true
+      defaults write com.apple.AppleMultitouchTrackpad Clicking -int 1
+      defaults -currentHost write NSGlobalDomain com.apple.mouse.tapBehavior -int 1
+      defaults write NSGlobalDomain com.apple.mouse.tapBehavior -int 1
+  - name: Save screenshots to Desktop as PNG (no shadow)
+    run: |
+      defaults write com.apple.screencapture location -string "${HOME}/Desktop"
+      defaults write com.apple.screencapture type -string "png"
+      defaults write com.apple.screencapture disable-shadow -bool true
+  - name: Disable local Time Machine backups
+    run: |
+      sudo tmutil disablelocal
+      sudo tmutil disable
