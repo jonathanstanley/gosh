@@ -220,9 +220,8 @@ defaults write com.apple.dock show-recents -bool false
 defaults write com.apple.dashboard mcx-disabled -bool true
 defaults write com.apple.dock dashboard-in-overlay -bool true
 
-# Disable Launchpad pinch gesture & reset Launchpad
+# Disable Launchpad pinch gesture
 defaults write com.apple.dock showLaunchpadGestureEnabled -int 0
-find "${HOME}/Library/Application Support/Dock" -name "*-*.db" -maxdepth 1 -delete
 
 # Keep Spaces in fixed order (don't rearrange by recent use)
 defaults write com.apple.dock mru-spaces -bool false
