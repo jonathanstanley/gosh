@@ -1,7 +1,7 @@
 #!/bin/bash
 # Gosh — an opinionated macOS setup script.
 # Opens a plain-text copy of the commands in TextEdit (or $EDITOR) so you can
-# delete or comment out (#) anything you want to skip before running.
+# edit, add, comment out (#), or delete anything before running.
 
 DRY_RUN=0
 [ "$1" = "--dry-run" ] && DRY_RUN=1
@@ -41,7 +41,7 @@ trap 'rm -f "$PLAN"' EXIT
 cat <<'EOF' > "$PLAN"
 # Gosh — macOS Setup Plan
 #
-# Delete or comment out (#) anything you want to skip, then Save (Cmd+S)
+# Edit, add, comment out (#), or delete any commands, then Save (Cmd+S)
 # and close this window when you're done.
 
 
