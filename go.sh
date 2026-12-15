@@ -293,5 +293,5 @@ source "$PLAN"
 
 if [ -n "$BREWFILE" ]; then
 	install_homebrew
-	printf '%s' "$BREWFILE" | brew bundle --no-lock --file=-
+	printf '%s' "$BREWFILE" | brew bundle --file=-
 fi
